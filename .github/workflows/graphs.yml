@@ -1,0 +1,38 @@
+# Draws the profile pictures again every night and puts them on the "output" branch, which README.md shows.
+name: Graphs
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: graphs
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node scripts/build.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: Platane/snk/svg-only@d8f6715049803e982ee5ff501b6b9b7d5deeb09b # v3.5.0
+        with:
+          github_user_name: DragonHeart00
+          outputs: dist/snake.svg?color_snake=#ffb48f&color_dots=#18223f,#2c468c,#4468c9,#6d93f5,#a9c4ff
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Save to the output branch
+        run: |
+          for f in city weekly languages snake; do test -s "dist/$f.svg"; done
+          cd dist
+          git init -q -b output
+          git add -- *.svg
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Update graphs'
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 -w0)" push -qf "https://github.com/${{ github.repository }}.git" output
